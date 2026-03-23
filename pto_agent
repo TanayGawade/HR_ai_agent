@@ -1,0 +1,78 @@
+
+# Required libraries for langchain
+import os
+from langchain_core.tools import tool
+from langchain_openai import ChatOpenAI
+from langchain_classic.agents import create_tool_calling_agent, AgentExecutor
+from langchain_core.prompts import ChatPromptTemplate
+
+# Open router Api Keys
+os.environ["OPENROUTER_API_KEY"] = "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"
+
+#-------------------------------------------------------------------------------------------------
+# Define the tool for the agent
+@tool
+def get_remaining_pto(employee_name: str) -> int:
+    """Fetches the remaining Paid Time off (PTo) days for a given employee.
+       Use this tool whenever a user asks about their vacation days or time off.
+    """
+    # This would be replaced by an API call to HRIS database
+    mock_database = {
+        "Tanay": 10,
+        "John": 15,
+        "Jane": 20,
+        "Bob": 5,
+        "Alice": 12,
+        "Charlie": 8,
+        "David": 18,
+        "Eve": 22,
+    }
+
+    print(f"\n[SYSTEM: Tool Triggered] Checking the database for {employee_name}...")
+    return mock_database.get(employee_name, 0)
+#-------------------------------------------------------------------------------------------------
+
+
+# Settign up OpenRouter
+llm = ChatOpenAI(
+    base_url="https://openrouter.ai/api/v1",
+    api_key=os.environ.get("OPENROUTER_API_KEY"),
+    model = "nvidia/nemotron-3-super-120b-a12b:free",
+    temperature = 0
+)  
+
+tools = [get_remaining_pto]
+#-------------------------------------------------------------------------------------------------
+
+# Crafting the prompt
+prompt = ChatPromptTemplate.from_messages([
+    ("system", "You are a helpful HR assistant Use the provided tools to answer employee questions. If you don't know the answer, say so."),
+    ("human", "{input}"),
+    ("placeholder", "{agent_scratchpad}")
+])
+
+#Bind the logic
+agent = create_tool_calling_agent(llm, tools, prompt)
+
+# The AgentExecutor is the 'while loop' that runs the agent, 
+# catches the tool call, executes the Python function, and feeds the result back to the LLM.
+agent_executor = AgentExecutor(agent=agent, tools=tools, verbose=True)
+
+#-------------------------------------------------------------------------------------------------
+
+# Run the agent
+if __name__ == "__main__":
+    
+    # user prompt    
+    user_question = input("HR: ") 
+
+    print("Asking the agent a question...\n")
+
+    response = agent_executor.invoke({
+        "input": user_question
+        #"input": "Hey, I'm trying to plan a vacation. How many days off does Tanay have left?"
+    })
+
+    print("\n-- Final Answer --")
+    print(response["output"])
+
